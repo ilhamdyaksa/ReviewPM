@@ -1,0 +1,5 @@
+browser_profile/
+autosave_hasil_review.xlsx
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
