@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -48,6 +49,18 @@ def buat_browser_context(p, force_headless=None):
         headless=headless_mode,
         args=args_chromium,
     )
+
+
+def pastikan_chromium_terpasang():
+    """Memastikan binary Chromium Playwright tersedia di lingkungan aktif."""
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=True,
+            capture_output=True,
+        )
+    except Exception as e:
+        st.warning(f"Gagal memeriksa/menginstal Chromium otomatis: {e}")
 
 
 def baca_excel_dengan_hyperlink(file_upload):
@@ -462,6 +475,7 @@ if uploaded_file is not None:
             hasil_status, hasil_catatan = [], []
             list_c2, list_c4, list_c7 = [], [], []
 
+            pastikan_chromium_terpasang()
             with sync_playwright() as p:
                 context = buat_browser_context(p)
                 page = context.pages[0] if context.pages else context.new_page()
