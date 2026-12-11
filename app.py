@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urljoin
 
 import openpyxl
@@ -20,12 +21,35 @@ from playwright.sync_api import sync_playwright
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-PROFILE_DIR = os.path.abspath("browser_profile")
+# Deteksi otomatis apakah berjalan di Streamlit Cloud atau lokal
+IS_CLOUD = bool(
+    os.getenv("STREAMLIT_SHARING_MODE")
+    or os.getenv("STREAMLIT_SERVER_HEADLESS")
+    or Path("/mount/src").exists()
+)
+
+PROFILE_DIR = (
+    "/tmp/browser_profile" if IS_CLOUD else os.path.abspath("browser_profile")
+)
+os.makedirs(PROFILE_DIR, exist_ok=True)
 
 
 # ==========================================
 # FUNGSI BANTUAN
 # ==========================================
+def buat_browser_context(p, force_headless=None):
+    """Membuat context Playwright yang menyesuaikan mode Cloud vs Lokal."""
+    headless_mode = IS_CLOUD if force_headless is None else force_headless
+    args_chromium = (
+        ["--no-sandbox", "--disable-dev-shm-usage"] if IS_CLOUD else []
+    )
+    return p.chromium.launch_persistent_context(
+        user_data_dir=PROFILE_DIR,
+        headless=headless_mode,
+        args=args_chromium,
+    )
+
+
 def baca_excel_dengan_hyperlink(file_upload):
     """Membaca Excel sekaligus mengekstrak URL asli dari sel yang berisi hyperlink."""
     wb = openpyxl.load_workbook(file_upload, data_only=False)
@@ -388,7 +412,12 @@ if uploaded_file is not None:
 
     # TAHAP 1: LOGIN SEKALI
     with col1:
-        if st.button("1. Buka Browser untuk Login", use_container_width=True):
+        if IS_CLOUD:
+            st.info(
+                "Mode Cloud aktif: jendela login browser interaktif tidak bisa dibuka langsung di cloud. "
+                "Jalankan skrip ini secara lokal di PC untuk login & menyimpan profil sesi."
+            )
+        elif st.button("1. Buka Browser untuk Login", use_container_width=True):
             valid_urls = [
                 str(u).strip()
                 for u in df[kolom_link].dropna().tolist()
@@ -402,10 +431,7 @@ if uploaded_file is not None:
                     "Browser terbuka... Silakan login, lalu TUTUP jendela browser jika sudah berhasil masuk."
                 ):
                     with sync_playwright() as p:
-                        context = p.chromium.launch_persistent_context(
-                            user_data_dir=PROFILE_DIR,
-                            headless=False,
-                        )
+                        context = buat_browser_context(p, force_headless=False)
                         page = context.pages[0] if context.pages else context.new_page()
                         page.goto(first_url)
                         try:
@@ -437,10 +463,7 @@ if uploaded_file is not None:
             list_c2, list_c4, list_c7 = [], [], []
 
             with sync_playwright() as p:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=PROFILE_DIR,
-                    headless=False,
-                )
+                context = buat_browser_context(p)
                 page = context.pages[0] if context.pages else context.new_page()
 
                 for idx, row in df_target.iterrows():
